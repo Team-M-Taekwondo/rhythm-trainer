@@ -73,22 +73,22 @@
     { id: "color", label: "Color Belts" },
   ];
   MT.PRESET_DRILLS = [
-    { id: "front",  group: "Ground drills",   name: "Front Kicks",       tempo: 0.9, reps: 15, rest: 10, sets: 4, kick: true },
-    { id: "round",  group: "Ground drills",   name: "Round House Kicks", tempo: 0.9, reps: 15, rest: 10, sets: 4, kick: true },
-    { id: "side",   group: "Ground drills",   name: "Side Kicks",        tempo: 1.1, reps: 15, rest: 10, sets: 4, kick: true },
-    { id: "horse",  group: "Standing drills", stance: "Horse Stance", name: "Side to Side · Blocks/Attacks", tempo: 1.4, reps: 20, rest: 10, sets: 4 },
-    { id: "inplace", group: "Standing drills", stance: "Front Stance", name: "Stationary · Blocks/Attacks",  tempo: 1.0, reps: 20, rest: 10, sets: 4 },
-    { id: "udblock", group: "Standing drills", stance: "Front Stance", name: "Forward/Back · Blocks",        tempo: 1.5, reps: 20, rest: 10, sets: 4 },
-    { id: "udattack", group: "Standing drills", stance: "Front Stance", name: "Forward/Back · Attacks",      tempo: 1.4, reps: 20, rest: 10, sets: 4 },
-    { id: "bs-stat",   group: "Standing drills", stance: "Back Stance",  name: "Stationary · Blocks/Attacks", tempo: 1.5, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
-    { id: "bs-block",  group: "Standing drills", stance: "Back Stance",  name: "Forward/Back · Blocks",       tempo: 1.7, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
-    { id: "bs-attack", group: "Standing drills", stance: "Back Stance",  name: "Forward/Back · Attacks",      tempo: 1.5, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
-    { id: "ts-stat",   group: "Standing drills", stance: "Tiger Stance", name: "Stationary · Blocks/Attacks", tempo: 1.5, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
-    { id: "ts-block",  group: "Standing drills", stance: "Tiger Stance", name: "Forward/Back · Blocks",       tempo: 1.7, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
-    { id: "ts-attack", group: "Standing drills", stance: "Tiger Stance", name: "Forward/Back · Attacks",      tempo: 1.5, reps: 20, rest: 10, sets: 4, colorDelta: 0.5 },
+    { id: "front",  group: "Ground drills",   name: "Front Kicks",       tempo: 0.9, reps: 15, rest: 15, sets: 2, kick: true },
+    { id: "round",  group: "Ground drills",   name: "Round House Kicks", tempo: 0.9, reps: 15, rest: 15, sets: 2, kick: true },
+    { id: "side",   group: "Ground drills",   name: "Side Kicks",        tempo: 1.1, reps: 15, rest: 15, sets: 2, kick: true },
+    { id: "horse",  group: "Standing drills", stance: "Horse Stance", name: "Side to Side · Blocks/Attacks", tempo: 1.4, reps: 20, rest: 15, sets: 2 },
+    { id: "inplace", group: "Standing drills", stance: "Front Stance", name: "Stationary · Blocks/Attacks",  tempo: 1.0, reps: 20, rest: 15, sets: 2 },
+    { id: "udblock", group: "Standing drills", stance: "Front Stance", name: "Forward/Back · Blocks",        tempo: 1.5, reps: 20, rest: 15, sets: 2 },
+    { id: "udattack", group: "Standing drills", stance: "Front Stance", name: "Forward/Back · Attacks",      tempo: 1.4, reps: 20, rest: 15, sets: 2 },
+    { id: "bs-stat",   group: "Standing drills", stance: "Back Stance",  name: "Stationary · Blocks/Attacks", tempo: 1.5, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
+    { id: "bs-block",  group: "Standing drills", stance: "Back Stance",  name: "Forward/Back · Blocks",       tempo: 1.7, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
+    { id: "bs-attack", group: "Standing drills", stance: "Back Stance",  name: "Forward/Back · Attacks",      tempo: 1.5, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
+    { id: "ts-stat",   group: "Standing drills", stance: "Tiger Stance", name: "Stationary · Blocks/Attacks", tempo: 1.5, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
+    { id: "ts-block",  group: "Standing drills", stance: "Tiger Stance", name: "Forward/Back · Blocks",       tempo: 1.7, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
+    { id: "ts-attack", group: "Standing drills", stance: "Tiger Stance", name: "Forward/Back · Attacks",      tempo: 1.5, reps: 20, rest: 15, sets: 2, colorDelta: 0.5 },
     // Crane (Black Belts only) isn't a metronome drill: `counted` runs it on
     // the Korean Counting engine — Sijak, 하나…일곱 at 1s, chime on the 8th.
-    { id: "crane",     group: "Standing drills", stance: "Crane Stance", name: "7-count hold", say: "Crane stance", tempo: 1.0, reps: 7, rest: 10, sets: 2, blackOnly: true, counted: true },
+    { id: "crane",     group: "Standing drills", stance: "Crane Stance", name: "7-count hold", say: "Crane stance", tempo: 1.0, reps: 7, rest: 15, sets: 2, blackOnly: true, counted: true },
   ];
   // Full drill name — "Front Stance · Forward/Back · Blocks".
   MT.presetName = (d) => (d.stance ? d.stance + " · " + d.name : d.name);
