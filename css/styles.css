@@ -315,6 +315,35 @@ select {
 #count-section { margin-top: 12px; }
 #count-drills .stance-group:first-child { margin-top: 2px; }
 
+/* -------- combo counts builder -------- */
+.combo-total {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 14px; font-weight: 600; margin: 4px 0 12px;
+}
+.stepper { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.stepper b { min-width: 22px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; }
+.step-btn {
+  width: 36px; height: 36px; border-radius: 999px; cursor: pointer;
+  background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
+  font-size: 18px; font-weight: 700; line-height: 1;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.step-btn:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.16); }
+.combo-total small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+/* One count's pattern: the called number, then a dot per hit. */
+.combo-pattern {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; margin: 0 0 12px; border-radius: 12px; background: var(--bg-2);
+}
+.combo-call {
+  flex: none; width: 26px; height: 26px; border-radius: 999px; margin-right: 4px;
+  background: rgba(231, 177, 10, 0.16); color: var(--gold);
+  font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+}
+.combo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px rgba(231, 177, 10, 0.45); }
+.row-preview { padding: 7px 11px; font-size: 12.5px; }
+
 /* -------- random-draw pool (include / exclude chips) -------- */
 .pool-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

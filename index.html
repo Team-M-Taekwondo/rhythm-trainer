@@ -10,11 +10,11 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>MTEAM Tempo Trainer</title>
-  <link rel="stylesheet" href="css/styles.css?v=114" />
+  <link rel="stylesheet" href="css/styles.css?v=116" />
   <link rel="manifest" href="manifest.webmanifest" />
   <!-- Home-screen icons. iOS uses apple-touch-icon (PNG only); others use the manifest. -->
-  <link rel="apple-touch-icon" href="assets/icon-512.png?v=114" />
-  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=114" />
+  <link rel="apple-touch-icon" href="assets/icon-512.png?v=116" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=116" />
 </head>
 <body>
   <!-- Living background: glow orbs drift behind the glass and slow rings
@@ -205,7 +205,84 @@
           <span class="card-title">Preset Drills</span>
           <span class="card-sub">The usual ground &amp; standing drills, pre-set per level</span>
         </button>
+        <button class="card big" data-goto="build-combo">
+          <span class="card-kicker">Option 3</span>
+          <span class="card-title">Combo Counts</span>
+          <span class="card-sub">Stationary combos &mdash; the count is called, then drum hits follow, one technique per hit</span>
+        </button>
       </div>
+    </section>
+
+    <!-- ================= COMBO COUNTS ================= -->
+    <section class="screen" data-screen="build-combo">
+      <div class="topbar">
+        <button class="icon-btn" data-goto="drills">&larr;</button>
+        <h1>Combo Counts</h1>
+      </div>
+
+      <div class="panel">
+        <h2>1 &middot; Counts &amp; hits</h2>
+        <p class="hint">The Korean number is called first, then the drum hits follow. Every count gets the same hits, one technique per hit, done on the spot.</p>
+        <div class="combo-total">
+          <span>Number of counts <small id="combo-count-range"></small></span>
+          <span class="stepper">
+            <button type="button" class="step-btn" data-combo-counts="-1" aria-label="Fewer counts">&minus;</button>
+            <b id="combo-count-num">10</b>
+            <button type="button" class="step-btn" data-combo-counts="1" aria-label="More counts">+</button>
+          </span>
+        </div>
+        <div class="combo-total">
+          <span>Hits per count</span>
+          <span class="stepper">
+            <button type="button" class="step-btn" data-combo-hits="-1" aria-label="Fewer hits">&minus;</button>
+            <b id="combo-hits-num">3</b>
+            <button type="button" class="step-btn" data-combo-hits="1" aria-label="More hits">+</button>
+          </span>
+        </div>
+        <div class="combo-pattern" id="combo-pattern" aria-hidden="true"></div>
+        <label class="field">
+          <span>Techniques (optional, shown on screen)</span>
+          <input type="text" id="combo-note" maxlength="60" placeholder="e.g. low block, punch, punch" />
+        </label>
+      </div>
+
+      <div class="panel">
+        <h2>2 &middot; Tempo &amp; sound</h2>
+        <div class="field">
+          <span>Time between hits (seconds)</span>
+          <div class="tempo-row">
+            <select id="combo-hitgap"></select>
+            <button type="button" class="sound-chip preview-btn" data-preview="combo">&#9654; Preview</button>
+          </div>
+        </div>
+        <label class="field">
+          <span>Reset pause after each count (seconds)</span>
+          <select id="combo-countgap"></select>
+        </label>
+        <div class="field">
+          <span>Sound (tap a chip to hear it)</span>
+          <div class="sound-chips" id="combo-sound-chips"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>3 &middot; Sets &amp; rest</h2>
+        <label class="field">
+          <span>Times through the combo per set</span>
+          <input type="number" inputmode="numeric" id="combo-loops" min="1" max="20" value="1" />
+        </label>
+        <label class="field">
+          <span>Number of sets</span>
+          <input type="number" inputmode="numeric" id="combo-sets" min="1" max="20" value="3" />
+        </label>
+        <label class="field">
+          <span>Rest between sets (seconds)</span>
+          <input type="number" inputmode="numeric" id="combo-rest" min="0" max="120" value="15" />
+        </label>
+      </div>
+
+      <p class="est-line" id="combo-est"></p>
+      <button class="start-btn" id="start-combo">Start Combo</button>
     </section>
 
     <!-- ================= POOMSAE DRILLS: INTRO ================= -->
@@ -716,9 +793,9 @@
   </nav>
 
   <!-- Bump ?v= on every deploy so browsers always load the latest files. -->
-  <script src="js/data.js?v=114"></script>
-  <script src="js/audio.js?v=114"></script>
-  <script src="js/engine.js?v=114"></script>
-  <script src="js/app.js?v=114"></script>
+  <script src="js/data.js?v=116"></script>
+  <script src="js/audio.js?v=116"></script>
+  <script src="js/engine.js?v=116"></script>
+  <script src="js/app.js?v=116"></script>
 </body>
 </html>

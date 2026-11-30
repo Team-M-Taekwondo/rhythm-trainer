@@ -376,6 +376,129 @@
     await wait(2.4, player); // let the bell ring out before onDone
   }
 
+  /* ---- Combo Counts: stationary technique combos. Every count uses the
+     same pattern: the Korean number is called first, then the same number
+     of hits (one technique per hit) follow at the hit gap, then a short
+     reset gap before the next count. A set runs the whole sequence `loops`
+     times. Flow is the same as a drill: 3-2-1 → Sijak → combo → rest +
+     Sijak → … → finish chime. ---- */
+  // Time from the called number to the first hit: one hit gap, but never
+  // shorter than the spoken number itself so the hits don't talk over it.
+  const COMBO_CALL_MIN = 0.8;
+  function comboEvents(session) {
+    const events = [];
+    const N = Math.max(1, session.counts || 1);
+    const H = Math.max(1, session.hits || 1);
+    const loops = Math.max(1, session.loops || 1);
+    const hitGap = Math.max(0.1, session.hitGap || 0.6);
+    const callGap = Math.max(COMBO_CALL_MIN, hitGap);
+    const countGap = Math.max(0, session.countGap || 0);
+    let acc = 0;
+    for (let l = 1; l <= loops; l++) {
+      for (let n = 1; n <= N; n++) {
+        events.push({ rt: acc, kind: "call", n, N, h: 0, H, loop: l, loops });
+        acc += callGap;
+        for (let h = 1; h <= H; h++) {
+          events.push({ rt: acc, kind: "hit", n, N, h, H, loop: l, loops });
+          acc += hitGap;
+        }
+        acc += countGap;
+      }
+    }
+    return { events, total: acc };
+  }
+  MT.comboEvents = comboEvents;
+  MT.comboSetDuration = (session) => comboEvents(session).total;
+
+  function runComboSet(session, player, cb, settings) {
+    return new Promise((resolve) => {
+      const { events, total } = comboEvents(session);
+      if (stopped(player) || !events.length) return resolve();
+      let bus = null;
+      let startT = 0;
+      let idx = -1;
+      let done = false;
+      const speechTimers = [];
+      const finish = () => {
+        if (done) return;
+        done = true;
+        player.seek = null;
+        resolve();
+      };
+      // Same seek-friendly scheduling as runCounts: a sub-bus per schedule so
+      // a scrub can drop the hits already queued.
+      function scheduleFrom(offset) {
+        offset = Math.max(0, Math.min(total, offset));
+        if (bus) try { bus.disconnect(); } catch (e) {}
+        speechTimers.forEach((id) => clearTimeout(id));
+        speechTimers.length = 0;
+        bus = MT.createBus();
+        try { bus.disconnect(); } catch (e) {}
+        bus.connect(player.bus);
+        const t0 = MT.now() + 0.12;
+        startT = t0 - offset;
+        events.forEach((e) => {
+          if (e.rt < offset - 1e-6) return;
+          const at = startT + e.rt;
+          if (e.kind === "hit") {
+            MT.playSound(session.sound || "drum", at, false, bus);
+          } else if (settings && settings.voice) {
+            // The count is called out on its own, before its hits.
+            const id = setTimeout(() => {
+              if (!player.cancelled) MT.speak(MT.KO_NUMBERS_10[e.n - 1], { rate: 1.0 });
+            }, Math.max(0, (at - MT.now()) * 1000));
+            speechTimers.push(id);
+            player.timers.push(id);
+          } else {
+            MT.playSound("beep", at, true, bus); // voice off: an accented beep marks the count
+          }
+        });
+        idx = -1;
+      }
+      scheduleFrom(0);
+      player.seek = (frac) => scheduleFrom(Math.max(0, Math.min(1, frac)) * total);
+
+      function tick() {
+        if (stopped(player)) return finish();
+        const rt = MT.now() - startT;
+        let cur = -1;
+        for (let i = 0; i < events.length; i++) {
+          if (rt >= events[i].rt - 1e-6) cur = i;
+          else break;
+        }
+        if (cur !== idx && cur >= 0) {
+          idx = cur;
+          if (cb.onCombo) cb.onCombo(events[cur]);
+        }
+        cb.onProgress(Math.min(1, Math.max(0, rt / total)));
+        if (rt >= total) return finish();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+
+  async function runCombo(session, player, cb, settings) {
+    if (MT.resumeAudio) MT.resumeAudio();
+    const name = session.name || "Combo Counts";
+    for (let s = 0; s < session.sets; s++) {
+      if (player.cancelled) return;
+      player.skip = false;
+      cb.onItem({ set: s + 1, sets: session.sets, item: 1, items: 1, name });
+      if (s === 0) await drillCountdown(player, cb, settings);
+      if (player.cancelled) return;
+      cb.onPhase("go", name);
+      await wait(1, player); // first count is called 1s after Sijak
+      await runComboSet(session, player, cb, settings);
+      if (player.cancelled) return;
+      if (s < session.sets - 1) await drillRest(session.restSeconds, player, cb, settings);
+    }
+    if (player.cancelled) return;
+    cb.onPhase("done", "Complete");
+    MT.playFinishChime();
+    await wait(2.4, player);
+  }
+
   /* ---- Korean Counting: spoken Korean counting, one or more drills in a
      row. session.drills = [{ name, say, interval, sets, count?, cue? }];
      each drill runs all of its own sets before the next one starts. A drill
@@ -682,8 +805,9 @@
       else if (session.items) MT.prioritizeClips(session.items);
     }
 
-    if (session.kind === "drill" || session.kind === "mixed" || session.kind === "count" || session.kind === "pdrill") {
+    if (session.kind === "drill" || session.kind === "mixed" || session.kind === "count" || session.kind === "pdrill" || session.kind === "combo") {
       if (session.kind === "drill") await runDrill(session, player, cb, settings);
+      else if (session.kind === "combo") await runCombo(session, player, cb, settings);
       else if (session.kind === "count") await runCounting(session, player, cb, settings);
       else if (session.kind === "pdrill") await runPoomsaeDrill(session, player, cb, settings);
       else await runMixed(session, player, cb, settings);
@@ -971,6 +1095,17 @@
       tail: 2.4,
     };
   }
+  // Combo Counts: same shape as a drill — 3-2-1 + Sijak, each set (one
+  // 1s lead-in + the combo), rest + Sijak between sets, chime tail.
+  function comboParts(session, settings) {
+    const sijak = cueLen(MT.CUES.sijak.say, 0.9, settings);
+    return {
+      intro: 3 + sijak,
+      set: 1 + MT.comboSetDuration(session),
+      between: session.restSeconds + sijak,
+      tail: 2.4,
+    };
+  }
   // Korean Counting, from drill `fromDi` / set `fromSi` to the end — the
   // same shape as runCounting: rest → [announce] → Joonbi → 1s → counts →
   // set chime, with the 3-2-1 up front and the finish chime at the end.
@@ -1036,8 +1171,8 @@
   MT.estimateSession = function (session) {
     const settings = MT.loadSettings();
     if (session.kind === "count") return countFrom(session, settings, 0, 0);
-    if (session.kind === "drill") {
-      const p = drillParts(session, settings);
+    if (session.kind === "drill" || session.kind === "combo") {
+      const p = session.kind === "combo" ? comboParts(session, settings) : drillParts(session, settings);
       return p.intro + session.sets * p.set + (session.sets - 1) * p.between + p.tail;
     }
     if (session.kind === "pdrill") {
@@ -1070,8 +1205,8 @@
   MT.estimateRemaining = function (session, info) {
     const settings = MT.loadSettings();
     if (session.kind === "count") return countFrom(session, settings, info.item - 1, info.set - 1);
-    if (session.kind === "drill") {
-      const p = drillParts(session, settings);
+    if (session.kind === "drill" || session.kind === "combo") {
+      const p = session.kind === "combo" ? comboParts(session, settings) : drillParts(session, settings);
       const left = session.sets - info.set; // full sets after this one
       return (info.set === 1 ? p.intro : 0) + (left + 1) * p.set + left * p.between + p.tail;
     }

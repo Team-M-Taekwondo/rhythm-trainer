@@ -143,33 +143,59 @@
     preview.btn.textContent = preview.label;
     preview = null;
   }
-  function previewSettings(kind) {
-    if (kind === "drill") return { interval: Number($("#drill-tempo").value) || 0.8, sound: drillSound };
-    if (kind === "preset") return { interval: Number($("#preset-tempo").value) || 0.8, sound: presetSound };
+  // beats: how many hits/counts; hold: kick-hold seconds after the last beat
+  // (woodblock ticks, like the real set end); chime: soft set chime at the end.
+  function previewSettings(kind, btn) {
+    if (kind === "drill")
+      return { interval: Number($("#drill-tempo").value) || 0.8, sound: drillSound, hold: Number($("#drill-hold").value) || 0 };
+    if (kind === "preset") {
+      // Crane-style counted presets: spoken counts at their fixed pace, chime on the last.
+      if (presetDrill && presetDrill.counted)
+        return { interval: presetDrill.tempo, sound: null, beats: presetDrill.reps, chime: true };
+      return { interval: Number($("#preset-tempo").value) || 0.8, sound: presetSound, hold: presetHold() };
+    }
+    if (kind === "cdrill") {
+      // One Preset Counting drill row: its own interval at the current level.
+      const d = MT.COUNT_DRILLS.find((x) => x.id === btn.dataset.cd);
+      if (!d) return { interval: 1, sound: null };
+      return { interval: drillTempo(d), sound: null, beats: d.count > 0 ? d.count : PREVIEW_BEATS, chime: d.count > 0 };
+    }
     return { interval: Math.max(0.1, Number($("#count-interval").value) || 2), sound: null }; // counting: spoken counts
   }
   function startPreview(btn) {
     stopPreview();
     MT.unlockAudio();
     const kind = btn.dataset.preview;
-    const { interval, sound } = previewSettings(kind);
+    if (kind === "combo") return startComboPreview(btn);
+    const { interval, sound, hold = 0, beats = PREVIEW_BEATS, chime = false } = previewSettings(kind, btn);
     const p = { kind, btn, label: btn.textContent, bus: null, spoken: !sound, timers: [] };
     preview = p;
     btn.classList.add("playing");
     btn.textContent = "■ Stop";
+    let end = (beats - 1) * interval; // time of the last beat
     if (sound) {
       p.bus = MT.createBus(); // disconnecting it silences already-scheduled hits
       const t0 = MT.now() + 0.05;
-      for (let i = 0; i < PREVIEW_BEATS; i++) MT.playSound(sound, t0 + i * interval, false, p.bus);
+      for (let i = 0; i < beats; i++) MT.playSound(sound, t0 + i * interval, false, p.bus);
+      // Kick hold: the rep's tempo elapses, then one woodblock tick per held
+      // second, last one accented — same as runCounts.
+      const h = Math.round(Math.min(10, hold));
+      for (let k = 1; k <= h; k++) MT.playSound("woodblock", t0 + end + interval + (k - 1), k === h, p.bus);
+      if (h) end += interval + (h - 1);
     } else {
-      for (let i = 0; i < PREVIEW_BEATS; i++) {
+      for (let i = 0; i < beats; i++) {
         p.timers.push(setTimeout(() => MT.speak(MT.countWord(i + 1), { rate: 1.0 }), i * interval * 1000));
+      }
+      if (chime) {
+        end += interval;
+        p.timers.push(setTimeout(() => MT.playSetChime(), end * 1000));
+        end += 0.6;
       }
     }
     // Reset the button once the last beat has rung out (don't cut its tail).
     p.timers.push(setTimeout(() => {
       if (preview === p) stopPreview(false);
-    }, ((PREVIEW_BEATS - 1) * interval + 0.8) * 1000));
+    }, (end + 0.8) * 1000));
   }
   // Speed or level changed: if that screen's preview is playing, replay it.
   function refreshPreview(kind) {
@@ -187,7 +213,7 @@
   const TAB_FOR = {
     home: "home",
     "poomsae-hub": "poomsae", "build-forms": "poomsae", "build-pdrill": "poomsae",
-    drills: "drills", "build-drill": "drills", "preset-drills": "drills", "preset-config": "drills",
+    drills: "drills", "build-drill": "drills", "preset-drills": "drills", "preset-config": "drills", "build-combo": "drills",
     "build-count": "count",
     randomizer: "random",
   };
@@ -216,6 +242,7 @@
         renderFormsBuilder();
       }
       if (dest === "build-drill") renderDrillBuilder();
+      if (dest === "build-combo") renderComboBuilder();
       if (dest === "preset-drills") {
         // A fresh landing from the Drills hub starts at the Standing/Ground
         // chooser; coming back from a config screen keeps the open group.
@@ -563,7 +590,10 @@
     updateDrillEst();
     refreshPreview("drill");
   });
-  $("#drill-hold").addEventListener("change", updateDrillEst);
+  $("#drill-hold").addEventListener("change", () => {
+    updateDrillEst();
+    refreshPreview("drill");
+  });
   $("#drill-sets").addEventListener("input", updateDrillEst);
   $("#drill-rest").addEventListener("input", updateDrillEst);
   function renderDrillSoundChips() {
@@ -597,6 +627,146 @@
       restSeconds: Math.max(0, Number($("#drill-rest").value) || 0),
       tempoLabel: tempo.toFixed(1) + "s / rep",
     });
+  });
+
+  /* -------------------- COMBO COUNTS --------------------
+     Stationary technique combos. The Korean number is called, then the
+     same number of hits (one technique per hit) follows on every count.
+     The coach's last combo is remembered on this device. */
+  const COMBO_KEY = "mteam.combo";
+  const COMBO_MAX_COUNTS = 10; // 하나…열
+  const COMBO_MAX_HITS = 8;
+  const COMBO_HITGAPS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5];
+  const COMBO_COUNTGAPS = [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3];
+  const comboDefault = () => ({
+    counts: 10,
+    hits: 3,
+    note: "",
+    hitGap: 0.6,
+    countGap: 0.75,
+    sound: "drum",
+  });
+  let combo = (function load() {
+    try {
+      const c = JSON.parse(localStorage.getItem(COMBO_KEY));
+      // The first version stored a per-count list; only its tempo/sound carry over.
+      if (c && Array.isArray(c.counts)) return Object.assign(comboDefault(), { hitGap: c.hitGap, countGap: c.countGap, sound: c.sound });
+      if (c && c.counts > 0) return Object.assign(comboDefault(), c);
+    } catch (e) {}
+    return comboDefault();
+  })();
+  const saveCombo = () => {
+    try { localStorage.setItem(COMBO_KEY, JSON.stringify(combo)); } catch (e) {}
+  };
+
+  function comboSession() {
+    return {
+      kind: "combo",
+      name: "Combo Counts",
+      counts: combo.counts,
+      hits: combo.hits,
+      note: (combo.note || "").trim(),
+      hitGap: combo.hitGap,
+      countGap: combo.countGap,
+      sound: combo.sound,
+      loops: Math.max(1, Math.min(20, Number($("#combo-loops").value) || 1)),
+      sets: Math.max(1, Number($("#combo-sets").value) || 1),
+      restSeconds: Math.max(0, Number($("#combo-rest").value) || 0),
+      tempoLabel: combo.hitGap.toFixed(1) + "s / hit",
+    };
+  }
+  function renderComboBuilder() {
+    renderComboSteppers();
+    $("#combo-note").value = combo.note || "";
+    $("#combo-hitgap").innerHTML = COMBO_HITGAPS.map((v) => `<option value="${v}">${v.toFixed(1)} s</option>`).join("");
+    $("#combo-hitgap").value = combo.hitGap;
+    $("#combo-countgap").innerHTML = COMBO_COUNTGAPS.map(
+      (v) => `<option value="${v}">${v === 0 ? "0 s (no pause)" : v + " s"}</option>`
+    ).join("");
+    $("#combo-countgap").value = combo.countGap;
+    renderComboSoundChips();
+    updateComboEst();
+  }
+  function renderComboSteppers() {
+    $("#combo-count-num").textContent = combo.counts;
+    $("#combo-hits-num").textContent = combo.hits;
+    $("#combo-count-range").textContent =
+      combo.counts === 1 ? MT.KO_NUMBERS_10[0] : `${MT.KO_NUMBERS_10[0]} … ${MT.KO_NUMBERS_10[combo.counts - 1]}`;
+    // Pattern of one count: the called number, then a dot per hit.
+    $("#combo-pattern").innerHTML =
+      '<span class="combo-call">1</span>' + '<i class="combo-dot"></i>'.repeat(combo.hits);
+  }
+  function renderComboSoundChips() {
+    $("#combo-sound-chips").innerHTML = MT.SOUNDS.map(
+      (s) => `<button class="sound-chip ${s.id === combo.sound ? "active" : ""}" data-sound="${s.id}">${s.label}</button>`
+    ).join("");
+  }
+  function updateComboEst() {
+    const el = $("#combo-est");
+    if (!el) return;
+    el.textContent =
+      `${combo.counts} counts × ${combo.hits} hits · Est. total: ~` + MT.fmtTime(MT.estimateSession(comboSession()));
+  }
+  $(".screen[data-screen='build-combo']").addEventListener("click", (e) => {
+    const total = e.target.closest("[data-combo-counts]");
+    const hits = e.target.closest("[data-combo-hits]");
+    if (!total && !hits) return;
+    if (total) combo.counts = Math.max(1, Math.min(COMBO_MAX_COUNTS, combo.counts + Number(total.dataset.comboCounts)));
+    else combo.hits = Math.max(1, Math.min(COMBO_MAX_HITS, combo.hits + Number(hits.dataset.comboHits)));
+    saveCombo();
+    renderComboSteppers();
+    updateComboEst();
+    refreshPreview("combo");
+  });
+  $("#combo-note").addEventListener("input", (e) => {
+    combo.note = e.target.value;
+    saveCombo();
+  });
+  $("#combo-hitgap").addEventListener("change", (e) => {
+    combo.hitGap = Number(e.target.value) || 0.6;
+    saveCombo();
+    updateComboEst();
+    refreshPreview("combo");
+  });
+  $("#combo-countgap").addEventListener("change", (e) => {
+    combo.countGap = Number(e.target.value) || 0;
+    saveCombo();
+    updateComboEst();
+    refreshPreview("combo");
+  });
+  $("#combo-sound-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".sound-chip");
+    if (!chip) return;
+    combo.sound = chip.dataset.sound;
+    saveCombo();
+    renderComboSoundChips();
+    playSoundSample(combo.sound);
+  });
+  ["#combo-loops", "#combo-sets", "#combo-rest"].forEach((sel) => $(sel).addEventListener("input", updateComboEst));
+  // Preview: one pass of the combo with the numbers called, like the real run.
+  function startComboPreview(btn) {
+    const p = { kind: "combo", btn, label: btn.textContent, bus: MT.createBus(), spoken: true, timers: [] };
+    preview = p;
+    btn.classList.add("playing");
+    btn.textContent = "■ Stop";
+    const voice = MT.loadSettings().voice;
+    const t0 = MT.now() + 0.05;
+    // Same timeline the run uses (MT.comboEvents), one time through.
+    const { events, total } = MT.comboEvents(Object.assign(comboSession(), { loops: 1 }));
+    events.forEach((e) => {
+      if (e.kind === "hit") MT.playSound(combo.sound, t0 + e.rt, false, p.bus);
+      else if (voice) {
+        const word = MT.KO_NUMBERS_10[e.n - 1];
+        p.timers.push(setTimeout(() => MT.speak(word, { rate: 1.0 }), e.rt * 1000));
+      } else MT.playSound("beep", t0 + e.rt, true, p.bus);
+    });
+    p.timers.push(setTimeout(() => {
+      if (preview === p) stopPreview(false);
+    }, (total + 0.5) * 1000));
+  }
+  $("#start-combo").addEventListener("click", () => {
+    MT.unlockAudio();
+    startRun(comboSession());
   });
 
   /* -------------------- PRESET DRILLS -------------------- */
@@ -802,7 +972,12 @@
     // Counted presets (Crane) are a fixed count — only sets and rest apply.
     const counted = !!d.counted;
     $("#preset-cfg-level").closest(".panel").hidden = counted;
-    $("#preset-tempo").closest(".field").hidden = counted;
+    // Counted presets keep the ▶ Preview button (spoken counts + chime) but
+    // drop the tempo picker, since their pace is fixed.
+    $("#preset-tempo").hidden = counted;
+    $("#preset-tempo").closest(".field").querySelector("span").textContent = counted
+      ? "Hear the count"
+      : "Tempo per rep (seconds)";
     $("#preset-sound-chips").closest(".field").hidden = counted;
     $("#preset-reps").closest(".field").hidden = counted;
     fillHoldSelect($("#preset-hold"), opts.hold || 0);
@@ -841,7 +1016,10 @@
     updatePresetEst();
     refreshPreview("preset");
   });
-  $("#preset-hold").addEventListener("change", updatePresetEst);
+  $("#preset-hold").addEventListener("change", () => {
+    updatePresetEst();
+    refreshPreview("preset");
+  });
   $("#preset-reps").addEventListener("input", updatePresetEst);
   $("#preset-sets").addEventListener("input", updatePresetEst);
   $("#preset-rest").addEventListener("input", updatePresetEst);
@@ -936,6 +1114,7 @@
         <span class="count-vars">
           <input type="number" inputmode="decimal" step="0.1" min="0.1" max="30" value="${drillTempo(d).toFixed(1)}" data-cd-tempo="${d.id}" aria-label="Seconds between counts" /><span class="cv-unit">s</span>
           <input type="number" inputmode="numeric" min="1" max="20" value="${c.sets}" data-cd-sets="${d.id}" aria-label="Sets" /><span class="cv-unit">sets</span>
+          <button type="button" class="sound-chip preview-btn row-preview" data-preview="cdrill" data-cd="${d.id}" aria-label="Preview ${d.name}">&#9654;</button>
         </span>
       </div>`;
     };
@@ -1005,6 +1184,7 @@
     const b = e.target.closest("[data-level]");
     if (!b) return;
     countLevel = b.dataset.level;
+    stopPreview(); // the rows re-render at the new level's pace
     Object.keys(countCfg).forEach((k) => (countCfg[k].tempo = null)); // back to the level's defaults
     renderCountBuilder();
   });
@@ -1038,6 +1218,8 @@
     if (t) cfgFor(d).tempo = Number(t.value) > 0 ? Math.round(Number(t.value) * 10) / 10 : null;
     else cfgFor(d).sets = Math.max(1, Math.min(20, Math.round(Number(s.value) || 1)));
     updateCountEst();
+    // That drill's preview is playing: replay it at the new pace.
+    if (t && preview && preview.kind === "cdrill" && preview.btn.dataset.cd === d.id) startPreview(preview.btn);
   });
   ["#count-target", "#count-rest", "#gcount-target", "#gcount-sets", "#gcount-rest"].forEach((sel) =>
     $(sel).addEventListener("input", updateCountEst)
@@ -1591,6 +1773,15 @@
         document.body.dataset.phase = "go";
         elCount.textContent = n;
         elMax.textContent = `of ${total}`;
+      },
+      // Combo Counts: big number is the count, dots fill in hit by hit, and
+      // the coach's technique note (if any) sits in the title.
+      onCombo(e) {
+        document.body.dataset.phase = "go";
+        elPhase.textContent = e.loops > 1 ? `Round ${e.loop} / ${e.loops}` : "Go";
+        elCount.textContent = e.n;
+        elMax.textContent = "●".repeat(e.h) + "○".repeat(e.H - e.h) + `  ·  count ${e.n} of ${e.N}`;
+        elTitle.textContent = (session && session.note) || "Combo Counts";
       },
       onTension(k, N, formN) {
         document.body.dataset.phase = "tension";
