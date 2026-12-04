@@ -638,20 +638,28 @@
   const COMBO_MAX_HITS = 8;
   const COMBO_HITGAPS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5];
   const COMBO_COUNTGAPS = [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3];
+  const COMBO_TIMING_V = 2; // bump to reset everyone's saved hit gap / reset pause to the defaults
   const comboDefault = () => ({
     counts: 10,
     hits: 3,
     note: "",
-    hitGap: 0.6,
-    countGap: 0.75,
+    hitGap: 1.0,
+    countGap: 1,
     sound: "drum",
+    timingV: COMBO_TIMING_V,
   });
   let combo = (function load() {
     try {
-      const c = JSON.parse(localStorage.getItem(COMBO_KEY));
-      // The first version stored a per-count list; only its tempo/sound carry over.
-      if (c && Array.isArray(c.counts)) return Object.assign(comboDefault(), { hitGap: c.hitGap, countGap: c.countGap, sound: c.sound });
-      if (c && c.counts > 0) return Object.assign(comboDefault(), c);
+      let c = JSON.parse(localStorage.getItem(COMBO_KEY));
+      // The first version stored a per-count list; only its sound carries over.
+      if (c && Array.isArray(c.counts)) c = { sound: c.sound };
+      // Timing saved before the 1s defaults (v118) resets once; counts, hits, note and sound stay.
+      if (c && c.timingV !== COMBO_TIMING_V) {
+        delete c.hitGap;
+        delete c.countGap;
+        c.timingV = COMBO_TIMING_V;
+      }
+      if (c) return Object.assign(comboDefault(), c.counts > 0 ? c : c.sound ? { sound: c.sound } : {});
     } catch (e) {}
     return comboDefault();
   })();
@@ -723,7 +731,7 @@
     saveCombo();
   });
   $("#combo-hitgap").addEventListener("change", (e) => {
-    combo.hitGap = Number(e.target.value) || 0.6;
+    combo.hitGap = Number(e.target.value) || 1.0;
     saveCombo();
     updateComboEst();
     refreshPreview("combo");

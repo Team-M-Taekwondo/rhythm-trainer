@@ -390,7 +390,7 @@
     const N = Math.max(1, session.counts || 1);
     const H = Math.max(1, session.hits || 1);
     const loops = Math.max(1, session.loops || 1);
-    const hitGap = Math.max(0.1, session.hitGap || 0.6);
+    const hitGap = Math.max(0.1, session.hitGap || 1.0);
     const callGap = Math.max(COMBO_CALL_MIN, hitGap);
     const countGap = Math.max(0, session.countGap || 0);
     let acc = 0;
